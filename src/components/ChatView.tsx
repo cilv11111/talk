@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { UseChat } from '../hooks/useChat'
 import Composer from './Composer'
 import MessageList from './MessageList'
+import SettingsPanel from './SettingsPanel'
 
 type Props = {
   chat: UseChat
@@ -37,6 +38,12 @@ export default function ChatView({ chat }: Props) {
           <button type="button" onClick={chat.newConversation} disabled={chat.streaming}>
             新对话
           </button>
+          <SettingsPanel
+            settings={chat.settings}
+            apiKey={chat.apiKey}
+            onModelChange={chat.setModel}
+            onKeyChange={chat.setApiKey}
+          />
         </div>
       </header>
 

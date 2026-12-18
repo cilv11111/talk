@@ -1,41 +1,38 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import type { Message, ModelId } from '../types'
+import type { ChatError, Message, ModelId } from '../types'
 import { streamChat } from '../api/chat'
-import {
-  DEFAULT_SETTINGS,
-  loadApiKey,
-  loadConversation,
-  loadSettings,
-  saveConversation,
-} from '../storage/local'
+import { loadApiKey, loadConversation, loadSettings, saveApiKey, saveConversation, saveSettings } from '../storage/local'
 import type { Settings } from '../storage/local'
 import { chatReducer, initialChatState } from './chatReducer'
 
 export type UseChat = {
   messages: Message[]
   streaming: boolean
-  error: ReturnType<typeof chatReducer>['error']
+  error: ChatError | null
   settings: Settings
+  hasKey: boolean
+  apiKey: string | null
   send: (text: string) => void
   stop: () => void
   regenerate: () => void
   newConversation: () => void
-}
-
-function activeKey(): string | null {
-  return loadApiKey(localStorage, sessionStorage)
+  setModel: (model: ModelId) => void
+  setApiKey: (key: string, remember: boolean) => void
 }
 
 export function useChat(): UseChat {
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
-  const [settings] = useState<Settings>(() => loadSettings(localStorage))
+  const [settings, setSettings] = useState<Settings>(() => loadSettings(localStorage))
+  const [key, setKey] = useState<string | null>(() => loadApiKey(localStorage, sessionStorage))
   const [ready, setReady] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const messagesRef = useRef<Message[]>(state.messages)
-  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS)
+  const settingsRef = useRef<Settings>(settings)
+  const keyRef = useRef<string | null>(key)
 
   messagesRef.current = state.messages
   settingsRef.current = settings
+  keyRef.current = key
 
   // 首次挂载：读回上次的对话
   useEffect(() => {
@@ -55,8 +52,8 @@ export function useChat(): UseChat {
   }, [])
 
   const runStream = useCallback((history: Message[], assistantId: string) => {
-    const key = activeKey()
-    if (!key) {
+    const apiKey = keyRef.current
+    if (!apiKey) {
       dispatch({ type: 'error', error: { kind: 'auth', message: 'Key 无效或已过期，请到设置中检查' } })
       dispatch({ type: 'done' })
       return
@@ -68,7 +65,7 @@ export function useChat(): UseChat {
 
     void streamChat(
       {
-        apiKey: key,
+        apiKey,
         model: settingsRef.current.model,
         messages: history.map((m) => ({ role: m.role, content: m.content })),
       },
@@ -118,16 +115,36 @@ export function useChat(): UseChat {
     dispatch({ type: 'clear' })
   }, [])
 
+  const setModel = useCallback((model: ModelId) => {
+    setSettings((prev) => {
+      const next: Settings = { ...prev, model }
+      saveSettings(localStorage, next)
+      return next
+    })
+  }, [])
+
+  const setApiKey = useCallback((nextKey: string, remember: boolean) => {
+    saveApiKey(localStorage, sessionStorage, nextKey, remember)
+    setKey(loadApiKey(localStorage, sessionStorage))
+    setSettings((prev) => {
+      const next: Settings = { ...prev, rememberKey: remember }
+      saveSettings(localStorage, next)
+      return next
+    })
+  }, [])
+
   return {
     messages: state.messages,
     streaming: state.streaming,
     error: state.error,
     settings,
+    hasKey: key !== null,
+    apiKey: key,
     send,
     stop,
     regenerate,
     newConversation,
+    setModel,
+    setApiKey,
   }
 }
-
-export type { ModelId }
