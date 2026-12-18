@@ -1,17 +1,18 @@
-import { isValidElement, useState } from 'react'
+import { isValidElement, memo, useState } from 'react'
+import type { Components } from 'react-markdown'
 import type { ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
 import 'highlight.js/styles/github-dark.css'
 
-/** 从已被高亮插件拆成元素的子节点里取回原始文本，供复制按钮用 */
+/** rehype-highlight 会把原始字符串拆成元素节点，这里递归取回纯文本给复制按钮用 */
 function rawText(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
   if (Array.isArray(node)) return node.map(rawText).join('')
   if (isValidElement(node)) {
-    const props = node.props as { children?: ReactNode }
-    return rawText(props.children)
+    const element = node as { props: { children?: ReactNode } }
+    return rawText(element.props.children)
   }
   return ''
 }
@@ -36,32 +37,37 @@ function CopyButton({ code }: { code: string }) {
   )
 }
 
-export default function Markdown({ text }: { text: string }) {
+// 这些必须定义在模块作用域：每渲染一次就新建函数，会让代码块被整段卸载重挂，
+// 复制按钮状态和横向滚动位置都会在流式输出中不断被重置。
+const components: Components = {
+  a({ href, children, node: _node, ...rest }) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer" {...rest}>
+        {children}
+      </a>
+    )
+  },
+  pre({ children, node: _node, ...rest }) {
+    return (
+      <div className="code-block">
+        <CopyButton code={rawText(children).replace(/\n$/, '')} />
+        <pre {...rest}>{children}</pre>
+      </div>
+    )
+  },
+}
+
+const remarkPlugins = [remarkGfm]
+const rehypePlugins = [rehypeHighlight]
+
+function MarkdownInner({ text }: { text: string }) {
   return (
     <div className="md">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeHighlight]}
-        components={{
-          a({ href, children, ...rest }) {
-            return (
-              <a href={href} target="_blank" rel="noreferrer" {...rest}>
-                {children}
-              </a>
-            )
-          },
-          pre({ children }) {
-            return (
-              <div className="code-block">
-                <CopyButton code={rawText(children).replace(/\n$/, '')} />
-                <pre>{children}</pre>
-              </div>
-            )
-          },
-        }}
-      >
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
         {text}
       </ReactMarkdown>
     </div>
   )
 }
+
+export default memo(MarkdownInner)

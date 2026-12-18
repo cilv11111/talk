@@ -8,21 +8,23 @@ type Props = {
   apiKey: string | null
   onModelChange: (model: ModelId) => void
   onKeyChange: (key: string, remember: boolean) => void
+  onRememberChange: (remember: boolean) => void
 }
 
-export default function SettingsPanel({ settings, apiKey, onModelChange, onKeyChange }: Props) {
+export default function SettingsPanel({ settings, apiKey, onModelChange, onKeyChange, onRememberChange }: Props) {
   const [open, setOpen] = useState(false)
   const [draftKey, setDraftKey] = useState('')
-  const [remember, setRemember] = useState(settings.rememberKey)
 
-  function applyKey() {
+  function saveKey() {
     if (!draftKey.trim()) return
-    onKeyChange(draftKey, remember)
+    onKeyChange(draftKey, settings.rememberKey)
     setDraftKey('')
   }
 
   function clearData() {
     if (!window.confirm('清除后本地对话与 Key 都会删除，确定吗？')) return
+    // 先断开正在进行中的请求和待写定时器，避免清除后又把数据写回来
+    window.dispatchEvent(new Event('pagehide'))
     clearAll(localStorage, sessionStorage)
     window.location.reload()
   }
@@ -47,12 +49,16 @@ export default function SettingsPanel({ settings, apiKey, onModelChange, onKeyCh
                 autoComplete="off"
                 spellCheck={false}
               />
-              <button type="button" onClick={applyKey} disabled={!draftKey.trim()}>
+              <button type="button" onClick={saveKey} disabled={!draftKey.trim()}>
                 保存
               </button>
             </div>
             <label className="remember">
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={settings.rememberKey}
+                onChange={(e) => onRememberChange(e.target.checked)}
+              />
               记住这台设备
             </label>
           </section>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Props = {
   streaming: boolean
@@ -6,9 +6,17 @@ type Props = {
   onStop: () => void
 }
 
+/** 双击时第二次点击会落在刚变成“停止”的按钮上，这段时间内忽略它 */
+const STOP_ARM_DELAY_MS = 250
+
 export default function Composer({ streaming, onSend, onStop }: Props) {
   const [text, setText] = useState('')
   const areaRef = useRef<HTMLTextAreaElement>(null)
+  const streamStartedAt = useRef(0)
+
+  useEffect(() => {
+    if (streaming) streamStartedAt.current = Date.now()
+  }, [streaming])
 
   function submit() {
     if (streaming) return
@@ -18,6 +26,11 @@ export default function Composer({ streaming, onSend, onStop }: Props) {
     setText('')
     const el = areaRef.current
     if (el) el.style.height = 'auto'
+  }
+
+  function stop() {
+    if (Date.now() - streamStartedAt.current < STOP_ARM_DELAY_MS) return
+    onStop()
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -45,7 +58,7 @@ export default function Composer({ streaming, onSend, onStop }: Props) {
         onKeyDown={onKeyDown}
       />
       {streaming ? (
-        <button type="button" className="primary stop" onClick={onStop}>
+        <button type="button" className="primary stop" onClick={stop}>
           停止
         </button>
       ) : (

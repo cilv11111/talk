@@ -2,11 +2,15 @@ import type { Message, ModelId } from '../types'
 
 export type Settings = { model: ModelId; rememberKey: boolean }
 
+export type ConversationLoad = { messages: Message[]; corrupted: boolean }
+
 export const STORAGE_KEYS = {
   conversation: 'ds-chat:conversation',
   settings: 'ds-chat:settings',
   apiKey: 'ds-chat:apiKey',
 } as const
+
+const KEY_PREFIX = 'ds-chat:'
 
 export const DEFAULT_SETTINGS: Settings = { model: 'deepseek-flash', rememberKey: true }
 
@@ -39,30 +43,37 @@ function remove(storage: Storage, key: string): void {
 function isMessage(value: unknown): value is Message {
   if (typeof value !== 'object' || value === null) return false
   const m = value as Record<string, unknown>
-  return (
-    typeof m.id === 'string' &&
-    (m.role === 'user' || m.role === 'assistant') &&
-    typeof m.content === 'string' &&
-    typeof m.createdAt === 'number'
-  )
+  if (
+    typeof m.id !== 'string' ||
+    (m.role !== 'user' && m.role !== 'assistant') ||
+    typeof m.content !== 'string' ||
+    typeof m.createdAt !== 'number'
+  ) {
+    return false
+  }
+  return m.incomplete === undefined || typeof m.incomplete === 'boolean'
 }
 
-export function loadConversation(storage: Storage): Message[] {
+export function loadConversation(storage: Storage): ConversationLoad {
   const raw = read(storage, STORAGE_KEYS.conversation)
-  if (!raw) return []
+  if (!raw) return { messages: [], corrupted: false }
   try {
     const parsed = JSON.parse(raw) as { version?: unknown; messages?: unknown }
-    if (parsed?.version !== VERSION) return []
-    if (!Array.isArray(parsed.messages)) return []
-    if (!parsed.messages.every(isMessage)) return []
-    return parsed.messages
+    if (parsed?.version !== VERSION) return { messages: [], corrupted: true }
+    if (!Array.isArray(parsed.messages)) return { messages: [], corrupted: true }
+    if (!parsed.messages.every(isMessage)) return { messages: [], corrupted: true }
+    return { messages: parsed.messages, corrupted: false }
   } catch {
-    return []
+    return { messages: [], corrupted: true }
   }
 }
 
 export function saveConversation(storage: Storage, messages: Message[]): void {
   write(storage, STORAGE_KEYS.conversation, JSON.stringify({ version: VERSION, messages }))
+}
+
+export function discardConversation(storage: Storage): void {
+  remove(storage, STORAGE_KEYS.conversation)
 }
 
 export function loadSettings(storage: Storage): Settings {
@@ -116,15 +127,14 @@ export function saveApiKey(
   }
 }
 
+/** 只清除本应用自己的键，不碰同源下的其它数据 */
 export function clearAll(persistent: Storage, session: Storage): void {
-  try {
-    persistent.clear()
-  } catch {
-    // 忽略
-  }
-  try {
-    session.clear()
-  } catch {
-    // 忽略
-  }
+  remove(persistent, STORAGE_KEYS.conversation)
+  remove(persistent, STORAGE_KEYS.settings)
+  remove(persistent, STORAGE_KEYS.apiKey)
+  remove(session, STORAGE_KEYS.conversation)
+  remove(session, STORAGE_KEYS.settings)
+  remove(session, STORAGE_KEYS.apiKey)
 }
+
+export { KEY_PREFIX }

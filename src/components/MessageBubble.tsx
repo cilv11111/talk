@@ -1,17 +1,19 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { Message } from '../types'
 import Markdown from './Markdown'
 
 type Props = {
   message: Message
-  streaming: boolean
-  onRegenerate: () => void
+  isLive: boolean
+  busy: boolean
+  onRegenerate: (id: string) => void
 }
 
-export default function MessageBubble({ message, streaming, onRegenerate }: Props) {
+function MessageBubbleInner({ message, isLive, busy, onRegenerate }: Props) {
   const [copyLabel, setCopyLabel] = useState('复制')
   const isAssistant = message.role === 'assistant'
-  const showCaret = isAssistant && message.content === '' && streaming
+  const showCaret = isLive && message.content === ''
+  const showInterrupted = !isLive && isAssistant && message.incomplete === true
 
   async function copy() {
     try {
@@ -33,14 +35,15 @@ export default function MessageBubble({ message, streaming, onRegenerate }: Prop
         ) : (
           <div className="plain">{message.content}</div>
         )}
+        {showInterrupted && <div className="interrupted">已中断，上方内容可能不完整</div>}
       </div>
-      {!streaming && (
+      {!busy && (
         <div className="bubble-actions">
           <button type="button" onClick={copy}>
             {copyLabel}
           </button>
           {isAssistant && (
-            <button type="button" onClick={onRegenerate}>
+            <button type="button" onClick={() => onRegenerate(message.id)}>
               重新生成
             </button>
           )}
@@ -49,3 +52,5 @@ export default function MessageBubble({ message, streaming, onRegenerate }: Prop
     </div>
   )
 }
+
+export default memo(MessageBubbleInner)
