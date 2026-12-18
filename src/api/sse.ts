@@ -70,8 +70,8 @@ function parseFrame(raw: string): StreamEvent[] {
 }
 
 export function createSseParser(): SseParser {
-  // stream: true 让解码器跨 chunk 保留未完成的 UTF-8 字节，中文才不会被切坏
-  const decoder = new TextDecoder('utf-8', { stream: true })
+  // decode(..., { stream: true }) 让解码器跨 chunk 保留未完成的 UTF-8 字节，中文才不会被切坏
+  const decoder = new TextDecoder('utf-8')
   let buffer = ''
   let finished = false
 
